@@ -10,17 +10,17 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: ArinahHafiyPage()));
     await _openClientInvitation(tester);
-    await tester.tap(find.text('Kalendar'));
-    await tester.tap(find.text('Kalendar'));
+    await tester.tap(find.byTooltip('Kalendar'));
+    await tester.tap(find.byTooltip('Kalendar'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 575));
     final date = find.byKey(const ValueKey('traveling-date'));
     final before = tester.getCenter(date);
-    await tester.tap(find.text('Jemputan'));
+    await tester.tap(find.byTooltip('Jemputan'));
     await tester.pump();
     expect(tester.getCenter(date), before);
     await tester.pumpAndSettle();
-    expect(find.text('Pertunangan'), findsOneWidget);
+    expect(find.text('Sarong Cincin'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -40,16 +40,16 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('arinah-open-invitation')));
     await tester.pump();
-    expect(find.text('Pertunangan'), findsOneWidget);
+    expect(find.text('Sarong Cincin'), findsOneWidget);
     expect(find.byKey(const ValueKey('arinah-open-invitation')), findsNothing);
-    expect(find.text('Kalendar').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Kalendar'));
+    expect(find.byTooltip('Kalendar').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('Kalendar'));
     await tester.pump();
     expect(find.text('Januari 2027'), findsOneWidget);
     expect(find.byKey(const ValueKey('traveling-date')), findsNothing);
-    await tester.tap(find.text('Jemputan'));
+    await tester.tap(find.byTooltip('Jemputan'));
     await tester.pump();
-    expect(find.text('Pertunangan'), findsOneWidget);
+    expect(find.text('Sarong Cincin'), findsOneWidget);
     expect(find.byKey(const ValueKey('arinah-open-invitation')), findsNothing);
     expect(find.byKey(const ValueKey('traveling-date')), findsNothing);
   });
@@ -131,25 +131,25 @@ void main() {
     expect(open, findsOneWidget);
     const tabLabels = ['Kalendar', 'Jemputan', 'Lokasi'];
     for (final label in tabLabels) {
-      expect(find.text(label).hitTestable(), findsNothing);
+      expect(find.byTooltip(label).hitTestable(), findsNothing);
     }
     await tester.tap(open);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 2799));
     for (final label in tabLabels) {
-      expect(find.text(label), findsOneWidget);
-      expect(find.text(label).hitTestable(), findsNothing);
+      expect(find.byTooltip(label), findsOneWidget);
+      expect(find.byTooltip(label).hitTestable(), findsNothing);
     }
     // The controller reports completion on the first frame past 2800 ms.
     await tester.pump(const Duration(milliseconds: 18));
     for (final label in tabLabels) {
-      expect(find.text(label).hitTestable(), findsOneWidget);
+      expect(find.byTooltip(label).hitTestable(), findsOneWidget);
     }
     await tester.pumpAndSettle();
 
-    expect(find.text('Pertunangan'), findsOneWidget);
+    expect(find.text('Sarong Cincin'), findsOneWidget);
     expect(find.byKey(const ValueKey('arinah-open-invitation')), findsNothing);
-    await tester.tap(find.text('Kalendar'));
+    await tester.tap(find.byTooltip('Kalendar'));
     await tester.pumpAndSettle();
 
     expect(find.text('Januari 2027').hitTestable(), findsOneWidget);
@@ -163,7 +163,7 @@ void main() {
     expect(find.byType(Scrollable), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Pertunangan'), findsOneWidget);
+    expect(find.text('Sarong Cincin'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -177,9 +177,9 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: ArinahHafiyPage()));
       await _openClientInvitation(tester);
 
-      expect(find.text('Lokasi').hitTestable(), findsOneWidget);
-      expect(find.text('Kalendar').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('Lokasi'));
+      expect(find.byTooltip('Lokasi').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Kalendar').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Lokasi'));
       await tester.pumpAndSettle();
       expect(find.text('Pilih Aplikasi Peta').hitTestable(), findsOneWidget);
       for (final entry in {
@@ -196,20 +196,20 @@ void main() {
 
       Navigator.of(tester.element(find.text('Pilih Aplikasi Peta'))).pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Kalendar'));
+      await tester.tap(find.byTooltip('Kalendar'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(find.byKey(const ValueKey('traveling-date')), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.text('Januari 2027').hitTestable(), findsOneWidget);
       expect(find.text('23').hitTestable(), findsOneWidget);
-      expect(find.text('Lokasi').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('Jemputan'));
+      expect(find.byTooltip('Lokasi').hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Jemputan'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(find.byKey(const ValueKey('traveling-date')), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.text('Pertunangan').hitTestable(), findsOneWidget);
+      expect(find.text('Sarong Cincin').hitTestable(), findsOneWidget);
       expect(find.text('Januari 2027'), findsNothing);
       expect(
         find.byKey(const ValueKey('arinah-open-invitation')),

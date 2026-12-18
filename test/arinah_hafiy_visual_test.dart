@@ -46,7 +46,7 @@ void main() {
           size.width >= size.height
               ? 'intro-garden-wide.webp'
               : 'intro-garden-portrait.webp',
-          'ah-calligraphy.webp',
+          'ha-mix.webp',
           'locket-ah-initials.webp',
           'intro-floral-hero-motion.webp',
           'intro-bellflower-closed.webp',
@@ -62,6 +62,10 @@ void main() {
           'reference-butterfly-olive.webp',
           'reference-butterfly-pink.webp',
           'calendar-illustration-v2.webp',
+          'invitation-watercolor-paper.webp',
+          'programme-wildflowers.webp',
+          'programme-top-sprig.webp',
+          'programme-bellflower.webp',
           'waze-app.jpg',
           'google-maps-app.jpg',
         ]) {
@@ -108,7 +112,7 @@ void main() {
       expect(open, findsOneWidget);
       const tabLabels = ['Kalendar', 'Jemputan', 'Lokasi'];
       for (final label in tabLabels) {
-        expect(find.text(label).hitTestable(), findsNothing);
+        expect(find.byTooltip(label).hitTestable(), findsNothing);
       }
       final button = tester.getRect(open);
       expect(button.left, greaterThanOrEqualTo(0));
@@ -144,7 +148,7 @@ void main() {
         introElapsed = millisecond;
         expectMonogramRegistration();
         for (final label in tabLabels) {
-          expect(find.text(label).hitTestable(), findsNothing);
+          expect(find.byTooltip(label).hitTestable(), findsNothing);
         }
         if (capturesIntro) await capture(phase);
       }
@@ -152,16 +156,16 @@ void main() {
       await tester.pump(Duration(milliseconds: 2817 - introElapsed));
       expectMonogramRegistration();
       for (final label in tabLabels) {
-        expect(find.text(label).hitTestable(), findsOneWidget);
+        expect(find.byTooltip(label).hitTestable(), findsOneWidget);
       }
       if (capturesIntro) await capture('intro-complete');
       await tester.pumpAndSettle();
 
       expect(find.text('Arinah & Hafiy'), findsOneWidget);
-      expect(
-        tester.getCenter(find.text('Jemputan')).dx,
-        closeTo(size.width / 2, 1),
-      );
+      final invitationTab = tester.getCenter(find.byTooltip('Jemputan')).dx;
+      final programmeTab = tester.getCenter(find.byTooltip('Atur Cara')).dx;
+      expect(invitationTab, lessThan(programmeTab));
+      expect((invitationTab + programmeTab) / 2, closeTo(size.width / 2, 1));
       expect(tester.takeException(), isNull);
       if (size.width == 320) {
         await expectCoverClearance(tester);
@@ -169,10 +173,10 @@ void main() {
 
       await capture('cover');
       if (output != null) {
-        await tester.ensureVisible(find.text('Lokasi'));
+        await tester.ensureVisible(find.byTooltip('Lokasi'));
         await tester.pumpAndSettle();
         await capture('cover-tabs');
-        await tester.tap(find.text('Lokasi'));
+        await tester.tap(find.byTooltip('Lokasi'));
         await tester.pumpAndSettle();
         expect(
           tester.getCenter(find.text('Waze')).dy,
@@ -182,8 +186,8 @@ void main() {
         Navigator.of(tester.element(find.text('Pilih Aplikasi Peta'))).pop();
         await tester.pumpAndSettle();
       }
-      await tester.ensureVisible(find.text('Kalendar'));
-      await tester.tap(find.text('Kalendar'));
+      await tester.ensureVisible(find.byTooltip('Kalendar'));
+      await tester.tap(find.byTooltip('Kalendar'));
       await tester.pump();
       if (output != null && (size.width == 390 || size.width == 1440)) {
         var elapsed = 0;
@@ -206,18 +210,48 @@ void main() {
         closeTo(size.width / 2, 1),
       );
       await capture('save-the-date');
+      await tester.tap(find.byKey(const ValueKey('arinah-add-to-calendar')));
+      await tester.pumpAndSettle();
+      expect(find.text('Google Calendar'), findsOneWidget);
+      expect(find.text('Apple Calendar'), findsOneWidget);
+      await capture('calendar-popup');
+      await tester.tap(find.byTooltip('Tutup'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Atur Cara'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 680));
+      expect(find.text('Atur Cara Majlis').hitTestable(), findsOneWidget);
+      expect(find.text('Majlis Tamat').hitTestable(), findsOneWidget);
+      await capture('atur-cara');
+      await Navigator.of(
+        tester.element(find.text('Atur Cara Majlis')),
+      ).maybePop();
+      await tester.pumpAndSettle();
+      expect(find.text('Januari 2027').hitTestable(), findsOneWidget);
+      expect(find.text('Atur Cara Majlis'), findsNothing);
+
       if (output != null) {
-        await tester.tap(find.text('Lokasi'));
+        await tester.tap(find.byTooltip('Lokasi'));
         await tester.pumpAndSettle();
         await capture('calendar-map-drawer');
         if (size.width == 390 || size.width == 1440) {
           Navigator.of(tester.element(find.text('Pilih Aplikasi Peta'))).pop();
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Jemputan'));
+          await tester.tap(find.byTooltip('Jemputan'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 575));
           await capture('date-transition-return');
           await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Atur Cara'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 680));
+          expect(find.text('Atur Cara Majlis').hitTestable(), findsOneWidget);
+          await Navigator.of(
+            tester.element(find.text('Atur Cara Majlis')),
+          ).maybePop();
+          await tester.pumpAndSettle();
+          expect(find.text('Sarong Cincin').hitTestable(), findsOneWidget);
         }
       }
     });
@@ -243,7 +277,7 @@ Future<void> expectCoverClearance(WidgetTester tester) async {
   final content = {
     for (final label in [
       'MAJLIS',
-      'Pertunangan',
+      'Sarong Cincin',
       'Arinah & Hafiy',
       '23 . 01 . 2027',
     ])

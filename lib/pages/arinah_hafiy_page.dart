@@ -1,9 +1,11 @@
+import 'dart:async' show Timer;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show kIsWeb, mapEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/link.dart';
@@ -11,6 +13,7 @@ import 'package:url_launcher/link.dart';
 import 'arinah_invitation_music.dart';
 
 part 'arinah_floral_opening.dart';
+part 'arinah_programme.dart';
 
 const _artwork = 'assets/themes/arinah_hafiy/matcha';
 const _ivory = Color(0xfffffbf2);
@@ -29,7 +32,7 @@ const _eventYear = 2027;
 
 final _calendar = Uri.https('calendar.google.com', '/calendar/render', {
   'action': 'TEMPLATE',
-  'text': 'Majlis Pertunangan $_names',
+  'text': 'Majlis Sarong Cincin $_names',
   'dates': '20270123/20270124',
   'location': _venue,
 });
@@ -81,12 +84,23 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
   )..addStatusListener(_onIntroStatus);
   // Apply opacity as part of the image draw. This avoids an intermediate
   // viewport-sized layer on each frame of the garden fade.
+  late final _paperOpacity = _intro.drive(
+    CurveTween(curve: const Interval(.49, .96, curve: Curves.easeInOutSine)),
+  );
   late final _gardenOpacity = _intro.drive(
     Tween<double>(begin: .84, end: 0).chain(
       CurveTween(curve: const Interval(.49, .96, curve: Curves.easeInOutSine)),
     ),
   );
-  late final _stageAnimation = Listenable.merge([_intro, _transition]);
+  late final _programme = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 650),
+  );
+  late final _stageAnimation = Listenable.merge([
+    _intro,
+    _transition,
+    _programme,
+  ]);
   final _music = ArinahInvitationMusic();
 
   ({Rect? dateStart, Rect? dateEnd, Rect? namesStart, Rect? namesEnd})?
@@ -96,10 +110,16 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
   bool _cover = true;
   bool _introReady = false;
   LocalHistoryEntry? _calendarHistory;
+  LocalHistoryEntry? _programmeHistory;
+  final _programmeTabFocus = FocusNode();
+  bool _programmeSelected = false;
+  final _tapOrigins = <int, Offset>{};
+  final _tapEffects = <OverlayEntry>{};
 
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_trackTap);
     if (!kIsWeb) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The one-shot touch ripple keeps Flutter busy, so waiting for an
@@ -108,7 +128,8 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
         if (!mounted) return;
         _music.warmUp();
         for (final asset in [
-          'ah-calligraphy',
+          'ha-mix',
+          'programme-top-sprig',
           'reference-panel',
           'reference-ribbon-left',
           'reference-ribbon-right',
@@ -138,6 +159,7 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
   }
 
   void _openCalendar() {
+    _closeProgramme();
     if (!_cover) return;
     final route = ModalRoute.of(context);
     if (route != null) {
@@ -154,6 +176,7 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
   }
 
   void _openCover() {
+    _closeProgramme();
     if (_cover) return;
     final entry = _calendarHistory;
     if (entry != null) {
@@ -161,6 +184,78 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
     } else {
       _switchTo(cover: true);
     }
+  }
+
+  void _openProgramme() {
+    if (_programmeSelected) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final entry = LocalHistoryEntry(onRemove: _programmeRemoved);
+    _programmeHistory = entry;
+    route.addLocalHistoryEntry(entry);
+    setState(() => _programmeSelected = true);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _programme.value = 1;
+    } else {
+      _programme.forward();
+    }
+  }
+
+  void _closeProgramme() => _programmeHistory?.remove();
+
+  void _programmeRemoved() {
+    _programmeHistory = null;
+    if (!mounted) return;
+    _programmeTabFocus.unfocus();
+    setState(() => _programmeSelected = false);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _programme.value = 0;
+    } else {
+      _programme.reverse();
+    }
+  }
+
+  void _trackTap(PointerEvent event) {
+    if (event is PointerDownEvent && event.buttons == kPrimaryButton) {
+      if (ModalRoute.of(context)?.isActive ?? false) {
+        _tapOrigins[event.pointer] = event.position;
+      }
+    } else if (event is PointerMoveEvent) {
+      final origin = _tapOrigins[event.pointer];
+      if (origin != null && (event.position - origin).distance > 16) {
+        _tapOrigins.remove(event.pointer);
+      }
+    } else if (event is PointerCancelEvent || event is PointerUpEvent) {
+      final origin = _tapOrigins.remove(event.pointer);
+      if (event is PointerUpEvent && origin != null) {
+        _showTapFireflies(event.position);
+      }
+    }
+  }
+
+  void _showTapFireflies(Offset position) {
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => Positioned.fill(
+        child: IgnorePointer(
+          child: _TapFireflies(
+            position: position,
+            reducedMotion: reducedMotion,
+            onEnd: () {
+              if (_tapEffects.remove(entry)) {
+                entry.remove();
+                entry.dispose();
+              }
+            },
+          ),
+        ),
+      ),
+    );
+    _tapEffects.add(entry);
+    overlay.insert(entry);
   }
 
   void _switchTo({required bool cover}) {
@@ -205,6 +300,14 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackTap);
+    for (final effect in _tapEffects) {
+      effect.remove();
+      effect.dispose();
+    }
+    _tapEffects.clear();
+    _programmeTabFocus.dispose();
+    _programme.dispose();
     _intro.dispose();
     _transition.dispose();
     _music.dispose();
@@ -227,6 +330,9 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
               cardWidth: cardWidth,
               onCover: _openCover,
               onCalendar: _openCalendar,
+              onProgramme: _openProgramme,
+              selectedIndex: _programmeSelected ? 2 : (_cover ? 1 : 0),
+              programmeFocus: _programmeTabFocus,
             ),
             builder: (context, tabs) {
               final entrance = _motion(_intro.value, .910, 1);
@@ -312,118 +418,132 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
                     : null;
 
                 return Stack(
-                  key: _stageKey,
                   fit: StackFit.expand,
                   children: [
-                    Offstage(
-                      offstage: progress == 1,
-                      child: IgnorePointer(
-                        ignoring: !_cover || moving,
-                        child: ExcludeSemantics(
-                          excluding: !_cover,
-                          child: Center(
-                            child: SizedBox(
-                              width: coverWidth,
-                              child: _InvitationCover(
-                                dateKey: _coverDateKey,
-                                namesKey: _coverNamesKey,
-                                hideDigit:
-                                    start != null &&
-                                    end != null &&
-                                    dateTravel > 0,
-                                hideNames:
-                                    nameStart != null &&
-                                    nameEnd != null &&
-                                    nameProgress > 0,
-                                progress: progress,
-                                opening: _intro.value,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Offstage(
-                      offstage: progress == 0,
-                      child: IgnorePointer(
-                        ignoring: _cover || moving,
-                        child: ExcludeSemantics(
-                          excluding: _cover,
-                          child: Center(
-                            child: SizedBox(
-                              width: width,
-                              child: _SaveTheDate(
-                                dayKey: _calendarDayKey,
-                                namesKey: _calendarNamesKey,
-                                hideDigit:
-                                    start != null &&
-                                    end != null &&
-                                    dateTravel < 1,
-                                hideNames:
-                                    nameStart != null &&
-                                    nameEnd != null &&
-                                    nameProgress < 1,
-                                progress: progress,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (namesFlight != null)
-                      Positioned(
-                        left: namesFlight.left,
-                        top: namesFlight.top,
-                        width: namesFlight.width,
-                        height: namesFlight.height,
-                        child: const IgnorePointer(
-                          child: ExcludeSemantics(
-                            child: FittedBox(
-                              child: Text(
-                                _names,
-                                key: ValueKey('traveling-names'),
-                                style: _script,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (datePosition != null)
-                      Positioned(
-                        left: datePosition.dx,
-                        top: datePosition.dy,
-                        child: FractionalTranslation(
-                          translation: const Offset(-.5, -.5),
-                          child: IgnorePointer(
-                            child: ExcludeSemantics(
-                              child: Text(
-                                '23',
-                                key: const ValueKey('traveling-date'),
-                                style: _serif.copyWith(
-                                  color: Color.lerp(
-                                    _matcha,
-                                    _strawberry,
-                                    dateTravel,
+                    _ProgrammeTransition(
+                      progress: _programme.value,
+                      fromCover: _cover,
+                      selected: _programmeSelected,
+                      width: coverWidth,
+                      child: Stack(
+                        key: _stageKey,
+                        fit: StackFit.expand,
+                        children: [
+                          Offstage(
+                            offstage: progress == 1,
+                            child: IgnorePointer(
+                              ignoring: !_cover || moving,
+                              child: ExcludeSemantics(
+                                excluding: !_cover,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: coverWidth,
+                                    child: _InvitationCover(
+                                      dateKey: _coverDateKey,
+                                      namesKey: _coverNamesKey,
+                                      hideDigit:
+                                          start != null &&
+                                          end != null &&
+                                          dateTravel > 0,
+                                      hideNames:
+                                          nameStart != null &&
+                                          nameEnd != null &&
+                                          nameProgress > 0,
+                                      progress: progress,
+                                      opening: _intro.value,
+                                    ),
                                   ),
-                                  fontSize:
-                                      (coverWidth * .05 * (1 - dateTravel) +
-                                          (end?.height ?? 22) * dateTravel) *
-                                      (1 + .85 * dateLift),
-                                  fontWeight: FontWeight.lerp(
-                                    FontWeight.w600,
-                                    FontWeight.w700,
-                                    dateTravel,
-                                  ),
-                                  fontFeatures: const [
-                                    FontFeature.liningFigures(),
-                                  ],
-                                  letterSpacing: 1.6 * (1 - dateTravel),
                                 ),
                               ),
                             ),
                           ),
-                        ),
+                          Offstage(
+                            offstage: progress == 0,
+                            child: IgnorePointer(
+                              ignoring: _cover || moving,
+                              child: ExcludeSemantics(
+                                excluding: _cover,
+                                child: Center(
+                                  child: SizedBox(
+                                    width: width,
+                                    child: _SaveTheDate(
+                                      dayKey: _calendarDayKey,
+                                      namesKey: _calendarNamesKey,
+                                      hideDigit:
+                                          start != null &&
+                                          end != null &&
+                                          dateTravel < 1,
+                                      hideNames:
+                                          nameStart != null &&
+                                          nameEnd != null &&
+                                          nameProgress < 1,
+                                      progress: progress,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (namesFlight != null)
+                            Positioned(
+                              left: namesFlight.left,
+                              top: namesFlight.top,
+                              width: namesFlight.width,
+                              height: namesFlight.height,
+                              child: const IgnorePointer(
+                                child: ExcludeSemantics(
+                                  child: FittedBox(
+                                    child: Text(
+                                      _names,
+                                      key: ValueKey('traveling-names'),
+                                      style: _script,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (datePosition != null)
+                            Positioned(
+                              left: datePosition.dx,
+                              top: datePosition.dy,
+                              child: FractionalTranslation(
+                                translation: const Offset(-.5, -.5),
+                                child: IgnorePointer(
+                                  child: ExcludeSemantics(
+                                    child: Text(
+                                      '23',
+                                      key: const ValueKey('traveling-date'),
+                                      style: _serif.copyWith(
+                                        color: Color.lerp(
+                                          _matcha,
+                                          _strawberry,
+                                          dateTravel,
+                                        ),
+                                        fontSize:
+                                            (coverWidth *
+                                                    .05 *
+                                                    (1 - dateTravel) +
+                                                (end?.height ?? 22) *
+                                                    dateTravel) *
+                                            (1 + .85 * dateLift),
+                                        fontWeight: FontWeight.lerp(
+                                          FontWeight.w600,
+                                          FontWeight.w700,
+                                          dateTravel,
+                                        ),
+                                        fontFeatures: const [
+                                          FontFeature.liningFigures(),
+                                        ],
+                                        letterSpacing: 1.6 * (1 - dateTravel),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
+                    ),
                     if (_introReady && _music.available)
                       Positioned(
                         left: 0,
@@ -474,6 +594,11 @@ class _ArinahHafiyPageState extends State<ArinahHafiyPage>
       child: Stack(
         fit: StackFit.expand,
         children: [
+          _Art(
+            'invitation-watercolor-paper',
+            fit: BoxFit.cover,
+            opacity: _paperOpacity,
+          ),
           if (!_introReady)
             _Art(
               viewport.width >= viewport.height
@@ -518,24 +643,17 @@ class _CoverTabs extends StatelessWidget {
     required this.cardWidth,
     required this.onCover,
     required this.onCalendar,
+    required this.onProgramme,
+    required this.selectedIndex,
+    required this.programmeFocus,
   });
 
   final double cardWidth;
   final VoidCallback onCover;
   final VoidCallback onCalendar;
-
-  static const _style = ButtonStyle(
-    foregroundColor: WidgetStatePropertyAll(_matcha),
-    textStyle: WidgetStatePropertyAll(
-      TextStyle(
-        fontFamily: 'CormorantGaramond',
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-      ),
-    ),
-    minimumSize: WidgetStatePropertyAll(Size(0, height)),
-    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 10)),
-  );
+  final VoidCallback onProgramme;
+  final int selectedIndex;
+  final FocusNode programmeFocus;
 
   void _showMaps(BuildContext context) {
     showModalBottomSheet<void>(
@@ -591,73 +709,120 @@ class _CoverTabs extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: _ivory,
-      border: Border(top: BorderSide(color: _tabBorder)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: TextButton(
-            onPressed: onCalendar,
-            style: _style,
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.calendar_today_outlined, size: 20),
-                SizedBox(height: 5),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Kalendar', maxLines: 1),
-                  ),
+  Widget build(BuildContext context) {
+    final tabs = [
+      ('Kalendar', Icons.calendar_today_outlined, onCalendar, null),
+      ('Jemputan', Icons.mail_outline, onCover, null),
+      ('Atur Cara', Icons.format_list_bulleted, onProgramme, programmeFocus),
+      ('Lokasi', Icons.location_on_outlined, () => _showMaps(context), null),
+    ];
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 350),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xfffffdf7).withValues(alpha: .96),
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: const Color(0xffe8e3d7)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x20585b3c),
+                  blurRadius: 18,
+                  offset: Offset(0, 5),
                 ),
               ],
             ),
-          ),
-        ),
-        Expanded(
-          child: TextButton(
-            onPressed: onCover,
-            style: _style,
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.mail_outline, size: 20),
-                SizedBox(height: 5),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Jemputan', maxLines: 1),
-                  ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: SizedBox(
+                height: 48,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IgnorePointer(
+                      child: AnimatedAlign(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 330),
+                        curve: Curves.easeInOutCubic,
+                        alignment: Alignment(-1 + 2 * selectedIndex / 3, 0),
+                        child: const FractionallySizedBox(
+                          widthFactor: .25,
+                          heightFactor: 1,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(0xfffbe3e7),
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(28),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        for (final (index, (name, icon, action, focus))
+                            in tabs.indexed)
+                          Expanded(
+                            child: Tooltip(
+                              message: name,
+                              excludeFromSemantics: true,
+                              child: Semantics(
+                                label: name,
+                                selected: index < 3
+                                    ? index == selectedIndex
+                                    : null,
+                                child: TextButton(
+                                  focusNode: focus,
+                                  onPressed: action,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: _matcha,
+                                    minimumSize: const Size.square(48),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 3,
+                                    ),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: ExcludeSemantics(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(icon, size: 21),
+                                        const SizedBox(height: 3),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            name,
+                                            maxLines: 1,
+                                            style: _serif.copyWith(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
-        Expanded(
-          child: TextButton(
-            onPressed: () => _showMaps(context),
-            style: _style,
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.location_on_outlined, size: 20),
-                SizedBox(height: 5),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Lokasi', maxLines: 1),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 // Positions are fractions of the full portrait cover, with the art in its
@@ -807,7 +972,7 @@ class _InvitationCover extends StatelessWidget {
                 ),
               ),
             ),
-            if (opening < .82)
+            if (opening < .145)
               Positioned.fill(
                 child: IgnorePointer(
                   child: _OpeningTapCue(size: size, opening: opening),
@@ -831,73 +996,103 @@ class _InvitationCover extends StatelessWidget {
   );
 }
 
-class _OpeningTapCue extends StatelessWidget {
+class _OpeningTapCue extends StatefulWidget {
   const _OpeningTapCue({required this.size, required this.opening});
 
   final Size size;
   final double opening;
 
   @override
+  State<_OpeningTapCue> createState() => _OpeningTapCueState();
+}
+
+class _OpeningTapCueState extends State<_OpeningTapCue>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1550),
+  );
+  Timer? _pulseTimer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulseTimer?.cancel();
+      _pulseTimer = null;
+      _pulse.reset();
+    } else if (_pulseTimer == null) {
+      _pulse.forward(from: 0);
+      _pulseTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        if (widget.opening == 0) _pulse.forward(from: 0);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseTimer?.cancel();
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final locket = _openingLocketBounds(size, opening);
+    final locket = _openingLocketBounds(widget.size, widget.opening);
     return Stack(
       alignment: Alignment.topCenter,
       children: [
         Positioned(
-          top: locket.bottom + 2,
-          child: TweenAnimationBuilder<double>(
-            duration: reducedMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 1800),
-            tween: Tween(begin: 0, end: 1),
-            builder: (context, value, child) {
-              final ripple = const Interval(
-                .45,
-                1,
-                curve: Curves.easeOut,
-              ).transform(value);
-              return Opacity(
-                opacity: 1 - _motion(opening, .03, .145),
-                child: Transform.scale(
-                  scale: 1 - .14 * _motion(opening, 0, .08),
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        if (!reducedMotion && ripple > 0 && ripple < 1)
-                          Container(
-                            width: 14 + 32 * ripple,
-                            height: 14 + 32 * ripple,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _matcha.withValues(
-                                  alpha: .5 * (1 - ripple),
-                                ),
-                              ),
+          top: locket.bottom - 28,
+          child: ExcludeSemantics(
+            child: Opacity(
+              opacity: 1 - _motion(widget.opening, .03, .145),
+              child: SizedBox(
+                width: 140,
+                height: 106,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, child) {
+                        final wave = math.sin(math.pi * _pulse.value);
+                        return Transform.scale(
+                          scale: 1 + .16 * wave,
+                          child: Opacity(
+                            opacity: .72 + .26 * wave,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: const SizedBox.square(
+                        dimension: 106,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                Color(0xfffffdf7),
+                                Color(0xedfffdf7),
+                                Color(0x00fffdf7),
+                              ],
+                              stops: [0, .53, 1],
                             ),
                           ),
-                        child!,
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _ivory.withValues(alpha: .94),
-                shape: BoxShape.circle,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: SvgPicture.asset(
-                  '$_artwork/intro-fingertip.svg',
-                  width: 22,
-                  height: 22,
-                  excludeFromSemantics: true,
+                    Text(
+                      'TEKAN SINI',
+                      style: _serif.copyWith(
+                        color: const Color(0xff282c1d),
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -958,8 +1153,13 @@ class _CoverLettering extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = size.width;
     final settle = _paintProgress(opening, .525, .821);
-    final monogramWidth = lerpDouble(.70, .34, settle)!;
-    final monogramHeight = width * monogramWidth * 470 / 1085 / size.height;
+    const monogramAspect = 931 / 1012;
+    final coverHeight = math.min(
+      size.height * .136,
+      width * .34 / monogramAspect,
+    );
+    final monogramHeight = coverHeight * lerpDouble(1.45, 1, settle)!;
+    final monogramWidth = monogramHeight * monogramAspect;
 
     return Stack(
       children: [
@@ -967,8 +1167,8 @@ class _CoverLettering extends StatelessWidget {
           size,
           Rect.fromCenter(
             center: Offset(.5, lerpDouble(.465, .445, settle)!),
-            width: monogramWidth,
-            height: monogramHeight,
+            width: monogramWidth / width,
+            height: monogramHeight / size.height,
           ),
           _LiftIn(
             fraction: 1 - _motion(progress, .10, .36),
@@ -976,7 +1176,9 @@ class _CoverLettering extends StatelessWidget {
             child: Opacity(
               opacity: _locketHandoff(opening),
               child: Image.asset(
-                '$_artwork/ah-calligraphy.webp',
+                '$_artwork/ha-mix.webp',
+                color: _matcha,
+                colorBlendMode: BlendMode.srcIn,
                 key: const ValueKey('cover-monogram'),
                 fit: BoxFit.contain,
                 excludeFromSemantics: opening == 0,
@@ -1016,7 +1218,7 @@ class _CoverLettering extends StatelessWidget {
                               ),
                               SizedBox(height: width * .020),
                               Text(
-                                'Pertunangan',
+                                'Sarong Cincin',
                                 style: _script.copyWith(fontSize: width * .085),
                               ),
                             ],
@@ -1206,28 +1408,24 @@ class _SaveTheDate extends StatelessWidget {
                 const SizedBox(height: 8),
                 _LiftIn(
                   fraction: _motion(progress, .77, 1),
-                  child: Link(
-                    uri: _calendar,
-                    target: LinkTarget.blank,
-                    builder: (context, followLink) => Semantics(
-                      label: 'Tambah ke Kalendar',
-                      child: OutlinedButton(
-                        key: const ValueKey('arinah-add-to-calendar'),
-                        onPressed: followLink,
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: _ivory,
-                          foregroundColor: _matcha,
-                          side: const BorderSide(color: _matcha),
-                          fixedSize: const Size.square(48),
-                          padding: EdgeInsets.zero,
-                          shape: const CircleBorder(),
-                        ),
-                        child: SvgPicture.asset(
-                          '$_artwork/calendar-plus.svg',
-                          width: 24,
-                          height: 24,
-                          excludeFromSemantics: true,
-                        ),
+                  child: Semantics(
+                    label: 'Tambah ke Kalendar',
+                    child: OutlinedButton(
+                      key: const ValueKey('arinah-add-to-calendar'),
+                      onPressed: () => _showCalendarChoices(context),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: _ivory,
+                        foregroundColor: _matcha,
+                        side: const BorderSide(color: _matcha),
+                        fixedSize: const Size.square(48),
+                        padding: EdgeInsets.zero,
+                        shape: const CircleBorder(),
+                      ),
+                      child: SvgPicture.asset(
+                        '$_artwork/calendar-plus.svg',
+                        width: 24,
+                        height: 24,
+                        excludeFromSemantics: true,
                       ),
                     ),
                   ),
