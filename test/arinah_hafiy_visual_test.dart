@@ -63,9 +63,8 @@ void main() {
           'reference-butterfly-pink.webp',
           'calendar-illustration-v2.webp',
           'invitation-watercolor-paper.webp',
-          'programme-wildflowers.webp',
-          'programme-top-sprig.webp',
-          'programme-bellflower.webp',
+          'programme-rose-border.webp',
+          'programme-rose-sprig.webp',
           'waze-app.jpg',
           'google-maps-app.jpg',
         ]) {

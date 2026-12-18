@@ -49,10 +49,7 @@ class _ProgrammeTransition extends StatelessWidget {
             width: width,
             child: Opacity(
               opacity: arrival,
-              child: _ProgrammePage(
-                progress: progress,
-                settled: selected && progress == 1,
-              ),
+              child: _ProgrammePage(progress: progress),
             ),
           ),
         ),
@@ -62,53 +59,40 @@ class _ProgrammeTransition extends StatelessWidget {
 }
 
 class _ProgrammePage extends StatelessWidget {
-  const _ProgrammePage({required this.progress, required this.settled});
+  const _ProgrammePage({required this.progress});
 
   final double progress;
-  final bool settled;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final textWidth = math.min(332.0, width - 52);
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Align(
-            alignment: const Alignment(0, .62),
-            child: SizedBox(
-              width: width,
-              height: math.min(width * 1.26, constraints.maxHeight * .83),
-              child: const _Art(
-                'programme-wildflowers',
-                fit: BoxFit.contain,
-                alignment: Alignment.bottomCenter,
-              ),
-            ),
-          ),
-          if (settled) const _ProgrammeLights(),
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 26),
-              child: SizedBox(
-                width: textWidth,
+      final borderWidth = width * .85;
+      final frameHeight = math.max(112.0, borderWidth / 3 + 26);
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Equal space above and below makes the schedule itself centred.
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: frameHeight),
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     _LiftIn(
                       fraction: _motion(progress, .34, .61),
-                      offset: 10,
-                      child: SizedBox(
-                        width: textWidth * .4,
-                        height: textWidth * .4 / 3,
-                        child: const _Art(
-                          'programme-top-sprig',
+                      child: const SizedBox(
+                        width: 84,
+                        height: 28,
+                        child: _Art(
+                          'programme-rose-sprig',
                           fit: BoxFit.contain,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 10),
                     _LiftIn(
                       fraction: _motion(progress, .43, .66),
                       child: Semantics(
@@ -123,9 +107,17 @@ class _ProgrammePage extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
                     for (final (index, (time, activity))
-                        in _programmeSchedule.indexed)
+                        in _programmeSchedule.indexed) ...[
+                      if (index > 0) const SizedBox(height: 14),
                       _LiftIn(
                         fraction: _motion(
                           progress,
@@ -133,73 +125,62 @@ class _ProgrammePage extends StatelessWidget {
                           .64 + index * .115,
                         ),
                         offset: 6,
-                        child: _ProgrammeEvent(
-                          time: time,
-                          activity: activity,
-                          featured: index == 1,
-                        ),
+                        child: _ProgrammeEvent(time: time, activity: activity),
                       ),
+                    ],
                   ],
                 ),
               ),
-            ),
+              SizedBox(
+                height: frameHeight,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: SizedBox(
+                      width: borderWidth,
+                      height: borderWidth / 3,
+                      child: const _Art(
+                        'programme-rose-border',
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     },
   );
 }
 
 class _ProgrammeEvent extends StatelessWidget {
-  const _ProgrammeEvent({
-    required this.time,
-    required this.activity,
-    required this.featured,
-  });
+  const _ProgrammeEvent({required this.time, required this.activity});
 
   final String time;
   final String activity;
-  final bool featured;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(vertical: featured ? 12 : 9),
-    child: Column(
-      children: [
-        Text(
-          time,
-          textAlign: TextAlign.center,
-          style: _interface.copyWith(
-            color: const Color(0xff67684b),
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-          ),
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(
+        time,
+        textAlign: TextAlign.center,
+        style: _interface.copyWith(
+          color: const Color(0xff67684b),
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
         ),
-        const SizedBox(height: 5),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (featured) const SizedBox(width: 30),
-            Flexible(
-              child: Text(
-                activity,
-                textAlign: TextAlign.center,
-                style: _serif.copyWith(
-                  fontSize: featured ? 29 : 24,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (featured)
-              const SizedBox(
-                width: 30,
-                height: 26,
-                child: _Art('programme-bellflower', fit: BoxFit.contain),
-              ),
-          ],
-        ),
-      ],
-    ),
+      ),
+      const SizedBox(height: 3),
+      Text(
+        activity,
+        textAlign: TextAlign.center,
+        style: _serif.copyWith(fontSize: 23, fontWeight: FontWeight.w600),
+      ),
+    ],
   );
 }
 
@@ -209,39 +190,23 @@ const _fireflyHalo = Color(0xfff6afc4);
 class _FireflyPainter extends CustomPainter {
   const _FireflyPainter(
     this.progress, {
-    this.position,
+    required this.position,
     this.staticGlow = false,
   });
 
   final double progress;
-  final Offset? position;
+  final Offset position;
   final bool staticGlow;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final touch = position;
-    if (touch != null) {
-      final rise = Curves.easeOut.transform(progress);
-      for (var index = 0; index < 2; index++) {
-        final direction = index == 0 ? -1 : 1;
-        final shift = staticGlow
-            ? Offset(direction * 4, 0)
-            : Offset(direction * (4 + 14 * rise), -(22 + index * 11) * rise);
-        _dot(canvas, touch + shift, 2.1 - index * .35, 1 - progress);
-      }
-      return;
-    }
-    for (var index = 0; index < 4; index++) {
-      final time = staticGlow ? .48 : (progress + index * .24) % 1;
-      final left = index.isEven;
-      final x = size.width * (left ? .08 + index * .045 : .91 - index * .025);
-      final y = size.height * (.82 - .10 * index - time * .20);
-      _dot(
-        canvas,
-        Offset(x + 7 * math.sin(time * math.pi * 2), y),
-        1.5 + index * .19,
-        .7 * math.sin(time * math.pi),
-      );
+    final rise = Curves.easeOut.transform(progress);
+    for (var index = 0; index < 2; index++) {
+      final direction = index == 0 ? -1 : 1;
+      final shift = staticGlow
+          ? Offset(direction * 4, 0)
+          : Offset(direction * (4 + 14 * rise), -(22 + index * 11) * rise);
+      _dot(canvas, position + shift, 2.1 - index * .35, 1 - progress);
     }
   }
 
@@ -305,60 +270,6 @@ class _TapFireflies extends StatelessWidget {
   );
 }
 
-class _ProgrammeLights extends StatefulWidget {
-  const _ProgrammeLights();
-
-  @override
-  State<_ProgrammeLights> createState() => _ProgrammeLightsState();
-}
-
-class _ProgrammeLightsState extends State<_ProgrammeLights>
-    with SingleTickerProviderStateMixin {
-  late final _rise = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 5),
-  );
-  Timer? _cycle;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _cycle?.cancel();
-      _cycle = null;
-      _rise.stop();
-    } else if (_cycle == null) {
-      _rise.forward(from: 0);
-      _cycle = Timer.periodic(
-        const Duration(seconds: 6),
-        (_) => _rise.forward(from: 0),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _cycle?.cancel();
-    _rise.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _rise,
-        builder: (context, _) => CustomPaint(
-          painter: _FireflyPainter(
-            _rise.value,
-            staticGlow: MediaQuery.disableAnimationsOf(context),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 void _showCalendarChoices(BuildContext context) {
   showDialog<void>(
     context: context,
@@ -404,16 +315,27 @@ class _CalendarChoices extends StatelessWidget {
               style: _serif.copyWith(fontSize: 26, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 18),
-            _CalendarChoice(
-              uri: _calendar,
-              name: 'Google Calendar',
-              icon: 'google-calendar',
-            ),
-            const Divider(height: 13, color: _tabBorder),
-            _CalendarChoice(
-              uri: Uri.base.resolve('/arinah-hafiy.ics'),
-              name: 'Apple Calendar',
-              icon: 'apple-calendar',
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _CalendarChoice(
+                      uri: _calendar,
+                      name: 'Google Calendar',
+                      icon: 'google-calendar',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _CalendarChoice(
+                      uri: Uri.base.resolve('/arinah-hafiy.ics'),
+                      name: 'Apple Calendar',
+                      icon: 'apple-calendar',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -437,15 +359,17 @@ class _CalendarChoice extends StatelessWidget {
   Widget build(BuildContext context) => Link(
     uri: uri,
     target: LinkTarget.blank,
-    builder: (context, follow) => TextButton(
+    builder: (context, follow) => OutlinedButton(
       onPressed: follow,
-      style: TextButton.styleFrom(
+      style: OutlinedButton.styleFrom(
         foregroundColor: _matcha,
-        minimumSize: const Size.fromHeight(50),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        textStyle: _interface.copyWith(fontSize: 14),
+        minimumSize: const Size(0, 78),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        side: const BorderSide(color: _tabBorder),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: _interface,
       ),
-      child: Row(
+      child: Column(
         children: [
           SvgPicture.asset(
             '$_artwork/$icon.svg',
@@ -453,9 +377,8 @@ class _CalendarChoice extends StatelessWidget {
             height: 28,
             excludeFromSemantics: true,
           ),
-          const SizedBox(width: 12),
-          Expanded(child: Text(name)),
-          const Icon(Icons.chevron_right, size: 17),
+          const SizedBox(height: 6),
+          Text(name, textAlign: TextAlign.center),
         ],
       ),
     ),
